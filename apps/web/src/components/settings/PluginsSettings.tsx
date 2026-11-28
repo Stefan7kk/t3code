@@ -90,7 +90,7 @@ function PluginsSettingsBody() {
           <SettingsRow
             title={gt("Use the recommended setup")}
             description={gt(
-              "Installs Ponytail, Frontend Design, Context7 and Playwright and adds Rea switched off. Switches off your other plugins and MCP servers; nothing is deleted.",
+              "Installs Ponytail, Frontend Design, ffmpeg-skill, context-engineering, caveman, Context7 and Playwright, and adds Craft Anything, UI UX Pro Max and Rea switched off. Switches off your other plugins and MCP servers; nothing is deleted.",
             )}
             control={
               <Button
@@ -115,6 +115,26 @@ function PluginsSettingsBody() {
                 {gt("Restore")}
               </Button>
             }
+          />
+        </SettingsSection>
+      ) : null}
+      {canRead ? (
+        <SettingsSection title={gt("Recommended programs")}>
+          <SettingsRow
+            title={gt("RTK")}
+            description={gt(
+              "Shortens shell output to save tokens. Install from https://github.com/rtk-ai/rtk, then switch on the RTK hook below.",
+            )}
+          />
+          <SettingsRow
+            title={gt("ccusage")}
+            description={gt("Shows token and cost use. Run: npm install -g ccusage@20.1.2")}
+          />
+          <SettingsRow
+            title={gt("Gitleaks")}
+            description={gt(
+              "Scans for secrets before commits. Windows: winget install Gitleaks.Gitleaks. macOS: brew install gitleaks.",
+            )}
           />
         </SettingsSection>
       ) : null}

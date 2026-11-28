@@ -198,6 +198,10 @@ describe("ClaudeTools hardening", () => {
     expect(state(home, "plugin:mine@somewhere")).toBe(false);
     expect(state(home, "plugin:frontend-design@claude-plugins-official")).toBe(true);
     expect(state(home, "plugin:ponytail@ponytail")).toBe(true);
+    expect(state(home, "plugin:ffmpeg-skill@t3code-vetted")).toBe(true);
+    expect(state(home, "plugin:caveman@t3code-vetted")).toBe(true);
+    expect(state(home, "plugin:ui-ux-pro-max@ui-ux-pro-max-skill")).toBe(false);
+    expect(state(home, "plugin:craft-anything@t3code-vetted")).toBe(false);
     // Our servers on, a user's own server stashed (not deleted), rea installed but off.
     expect(state(home, "mcp:context7")).toBe(true);
     expect(state(home, "mcp:playwright")).toBe(true);

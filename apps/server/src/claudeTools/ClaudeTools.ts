@@ -297,11 +297,27 @@ function setRtkHookEnabled(p: ReturnType<typeof paths>, enabled: boolean): void 
 // Fork policy: new installs can switch to our tool set in one click. Nothing is deleted: other
 // plugins are switched off and other MCP servers are stashed, both reversible with restoreClaudeSetup.
 
+const VETTED = { name: "t3code-vetted", repo: "Stefan7kk/t3code-vetted-plugins" } as const;
 const RECOMMENDED_PLUGINS = [
-  { id: "ponytail@ponytail", marketplace: { name: "ponytail", repo: "DietrichGebert/ponytail" } },
+  {
+    id: "ponytail@ponytail",
+    on: true,
+    marketplace: { name: "ponytail", repo: "DietrichGebert/ponytail" },
+  },
   {
     id: "frontend-design@claude-plugins-official",
+    on: true,
     marketplace: { name: "claude-plugins-official", repo: "anthropics/claude-plugins-official" },
+  },
+  { id: "ffmpeg-skill@t3code-vetted", on: true, marketplace: VETTED },
+  { id: "context-engineering@t3code-vetted", on: true, marketplace: VETTED },
+  { id: "caveman@t3code-vetted", on: true, marketplace: VETTED },
+  // Installed but off: heavy or niche, switch on from Settings, Plugins when needed.
+  { id: "craft-anything@t3code-vetted", on: false, marketplace: VETTED },
+  {
+    id: "ui-ux-pro-max@ui-ux-pro-max-skill",
+    on: false,
+    marketplace: { name: "ui-ux-pro-max-skill", repo: "nextlevelbuilder/ui-ux-pro-max-skill" },
   },
 ] as const;
 
@@ -338,8 +354,13 @@ export async function applyClaudeSetup(
   const wanted = new Set<string>(RECOMMENDED_PLUGINS.map((plugin) => plugin.id));
 
   // The CLI installs the plugin files; if it is missing we still record the intent below.
+  const addedMarketplaces = new Set<string>();
   for (const plugin of installPlugins ? RECOMMENDED_PLUGINS : []) {
-    const added = await runClaude(["plugin", "marketplace", "add", plugin.marketplace.repo]);
+    let added: string | undefined;
+    if (!addedMarketplaces.has(plugin.marketplace.repo)) {
+      added = await runClaude(["plugin", "marketplace", "add", plugin.marketplace.repo]);
+      if (added === undefined) addedMarketplaces.add(plugin.marketplace.repo);
+    }
     const failed = added ?? (await runClaude(["plugin", "install", plugin.id]));
     notes.push(
       failed === undefined
@@ -365,7 +386,7 @@ export async function applyClaudeSetup(
     }
   }
   for (const plugin of RECOMMENDED_PLUGINS) {
-    plugins[plugin.id] = true;
+    plugins[plugin.id] = plugin.on;
     if (!hasOwn(marketplaces, plugin.marketplace.name)) {
       marketplaces[plugin.marketplace.name] = {
         source: { source: "github", repo: plugin.marketplace.repo },

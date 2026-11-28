@@ -103,9 +103,10 @@ export function RecommendedSetupPrompt() {
           </AlertDialogTitle>
           <AlertDialogDescription>
             <T>
-              This installs Ponytail, Frontend Design, Context7 and Playwright, and adds Rea
-              switched off. It switches off your other Claude Code plugins and MCP servers. Nothing
-              is deleted, and Settings, Plugins, Restore my setup brings every one of them back.
+              This installs Ponytail, Frontend Design, ffmpeg-skill, context-engineering, caveman,
+              Context7 and Playwright, and adds Craft Anything, UI UX Pro Max and Rea switched off.
+              It switches off your other Claude Code plugins and MCP servers. Nothing is deleted,
+              and Settings, Plugins, Restore my setup brings every one of them back.
             </T>
           </AlertDialogDescription>
         </AlertDialogHeader>
