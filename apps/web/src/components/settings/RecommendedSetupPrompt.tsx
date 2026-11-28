@@ -9,6 +9,7 @@ import {
 import type { EnvironmentId } from "@t3tools/contracts";
 
 import { m as resolveMessage } from "~/i18n/messages";
+import { isElectron } from "../../env";
 import { usePrimaryEnvironmentId } from "../../state/environments";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -77,13 +78,13 @@ export function useClaudeSetup(environmentId: EnvironmentId | null) {
 }
 
 /**
- * Asked once, on first launch. Nothing changes until the user says yes, and "Restore my setup"
+ * Asked once, on first launch of the desktop app (the web and phone clients never ask). Nothing changes until the user says yes, and "Restore my setup"
  * (Settings, Plugins) puts every earlier plugin and MCP server back.
  */
 export function RecommendedSetupPrompt() {
   const environmentId = usePrimaryEnvironmentId();
   const { busy, execute } = useClaudeSetup(environmentId);
-  const [open, setOpen] = useState(() => !readSeen());
+  const [open, setOpen] = useState(() => isElectron && !readSeen());
   if (environmentId === null) return null;
 
   return (
