@@ -12,9 +12,11 @@ import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
 import { useEnvironmentScope } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { Button } from "../ui/button";
 import { Switch } from "../ui/switch";
 import { toastManager } from "../ui/toast";
 import { SettingsPageContainer, SettingsRow, SettingsSection } from "./settingsLayout";
+import { useClaudeSetup } from "./RecommendedSetupPrompt";
 import { useSettingsScope } from "./SettingsScopeContext";
 
 const KIND_ORDER = ["plugin", "mcp", "hook", "skill"] as const;
@@ -40,6 +42,7 @@ function PluginsSettingsBody() {
     reportFailure: false,
   });
   const [busyId, setBusyId] = useState<string | null>(null);
+  const setup = useClaudeSetup(environmentId);
 
   const toggle = async (tool: ServerClaudeTool, enabled: boolean) => {
     if (environmentId === null || busyId !== null) return;
@@ -82,6 +85,39 @@ function PluginsSettingsBody() {
   const tools = data?.tools ?? [];
   return (
     <SettingsPageContainer>
+      {canRead ? (
+        <SettingsSection title={gt("Recommended setup")}>
+          <SettingsRow
+            title={gt("Use the recommended setup")}
+            description={gt(
+              "Installs Ponytail, Frontend Design, Context7 and Playwright and adds Rea switched off. Switches off your other plugins and MCP servers; nothing is deleted.",
+            )}
+            control={
+              <Button
+                size="sm"
+                disabled={setup.busy || busyId !== null}
+                onClick={() => void setup.execute("apply").then(() => refresh())}
+              >
+                {gt("Apply")}
+              </Button>
+            }
+          />
+          <SettingsRow
+            title={gt("Restore my setup")}
+            description={gt("Turns back on everything the recommended setup switched off.")}
+            control={
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={setup.busy || busyId !== null}
+                onClick={() => void setup.execute("restore").then(() => refresh())}
+              >
+                {gt("Restore")}
+              </Button>
+            }
+          />
+        </SettingsSection>
+      ) : null}
       {!canRead ? (
         <SettingsSection title={gt("Plugins")}>
           <SettingsRow

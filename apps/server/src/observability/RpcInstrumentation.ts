@@ -96,6 +96,7 @@ const RPC_AGGREGATES = {
   [WS_METHODS.serverGetProcessDiagnostics]: "server",
   [WS_METHODS.serverGetClaudeTools]: "server",
   [WS_METHODS.serverSetClaudeToolEnabled]: "server",
+  [WS_METHODS.serverApplyClaudeSetup]: "server",
   [WS_METHODS.serverGetHostResources]: "server",
   [WS_METHODS.serverGetProcessResourceHistory]: "server",
   [WS_METHODS.serverGetResourceTelemetryHistory]: "server",

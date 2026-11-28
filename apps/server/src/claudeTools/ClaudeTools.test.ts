@@ -4,7 +4,12 @@ import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
-import { listClaudeTools, setClaudeToolEnabled } from "./ClaudeTools.ts";
+import {
+  applyClaudeSetup,
+  listClaudeTools,
+  restoreClaudeSetup,
+  setClaudeToolEnabled,
+} from "./ClaudeTools.ts";
 
 const RTK_GROUP = { matcher: "Bash", hooks: [{ type: "command", command: "rtk hook claude" }] };
 const OTHER_GROUP = { matcher: "Edit", hooks: [{ type: "command", command: "node other.js" }] };
@@ -164,5 +169,60 @@ describe("ClaudeTools hardening", () => {
     const backup = read(home, ".claude", "settings.json.t3-backup");
     expect(backup.enabledPlugins["ponytail@ponytail"]).toBe(true);
     expect(backup.theme).toBe("auto");
+  });
+
+  it("applies the recommended setup, then restores the earlier one exactly", async () => {
+    const home = makeHome();
+    const settings = read(home, ".claude", "settings.json");
+    NodeFS.writeFileSync(
+      NodePath.join(home, ".claude", "settings.json"),
+      JSON.stringify({
+        ...settings,
+        enabledPlugins: {
+          "ponytail@ponytail": true,
+          "mine@somewhere": true,
+          "off@somewhere": false,
+        },
+      }),
+    );
+    NodeFS.writeFileSync(
+      NodePath.join(home, ".claude.json"),
+      JSON.stringify({
+        projects: { a: 1 },
+        mcpServers: { context7: { command: "x" }, mine: { command: "mine-server" } },
+      }),
+    );
+
+    const result = await applyClaudeSetup(home, false);
+    expect(result.notes.join(" ")).toContain("Restore my setup");
+    expect(state(home, "plugin:mine@somewhere")).toBe(false);
+    expect(state(home, "plugin:frontend-design@claude-plugins-official")).toBe(true);
+    expect(state(home, "plugin:ponytail@ponytail")).toBe(true);
+    // Our servers on, a user's own server stashed (not deleted), rea installed but off.
+    expect(state(home, "mcp:context7")).toBe(true);
+    expect(state(home, "mcp:playwright")).toBe(true);
+    expect(state(home, "mcp:mine")).toBe(false);
+    expect(state(home, "mcp:rea")).toBe(false);
+    expect(read(home, ".claude.json").projects).toEqual({ a: 1 });
+
+    restoreClaudeSetup(home);
+    expect(state(home, "plugin:mine@somewhere")).toBe(true);
+    // A plugin the user had switched off themselves stays off.
+    expect(state(home, "plugin:off@somewhere")).toBe(false);
+    expect(state(home, "mcp:mine")).toBe(true);
+    expect(read(home, ".claude", "t3-disabled-tools.json").setup).toBeUndefined();
+  });
+
+  it("applying twice does not lose the record of what the first run changed", async () => {
+    const home = makeHome();
+    await applyClaudeSetup(home, false);
+    await applyClaudeSetup(home, false);
+    restoreClaudeSetup(home);
+    expect(state(home, "mcp:context7")).toBe(true);
+  });
+
+  it("restoring with nothing applied changes nothing", () => {
+    const home = makeHome();
+    expect(restoreClaudeSetup(home).notes).toEqual(["Nothing to restore."]);
   });
 });

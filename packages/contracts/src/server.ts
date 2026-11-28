@@ -570,6 +570,18 @@ export const ServerSetClaudeToolEnabledInput = Schema.Struct({
 });
 export type ServerSetClaudeToolEnabledInput = typeof ServerSetClaudeToolEnabledInput.Type;
 
+export const ServerClaudeSetupInput = Schema.Struct({
+  action: Schema.Literals(["apply", "restore"]),
+});
+export type ServerClaudeSetupInput = typeof ServerClaudeSetupInput.Type;
+
+export const ServerClaudeSetupResult = Schema.Struct({
+  tools: Schema.Array(ServerClaudeTool),
+  /** Plain-language report of what was installed, disabled or could not be done. */
+  notes: Schema.Array(Schema.String),
+});
+export type ServerClaudeSetupResult = typeof ServerClaudeSetupResult.Type;
+
 export const ServerProcessResourceHistoryInput = Schema.Struct({
   windowMs: NonNegativeInt,
   bucketMs: NonNegativeInt,

@@ -392,6 +392,8 @@ import {
   ServerSelfUpdateResult,
   ServerTraceDiagnosticsResult,
   ServerProcessDiagnosticsResult,
+  ServerClaudeSetupInput,
+  ServerClaudeSetupResult,
   ServerClaudeToolsResult,
   ServerSetClaudeToolEnabledInput,
   ServerProcessResourceHistoryInput,
@@ -630,6 +632,7 @@ export const WS_METHODS = {
   serverGetProcessDiagnostics: "server.getProcessDiagnostics",
   serverGetClaudeTools: "server.getClaudeTools",
   serverSetClaudeToolEnabled: "server.setClaudeToolEnabled",
+  serverApplyClaudeSetup: "server.applyClaudeSetup",
   serverGetHostResources: "server.getHostResources",
   serverGetProcessResourceHistory: "server.getProcessResourceHistory",
   serverGetResourceTelemetryHistory: "server.getResourceTelemetryHistory",
@@ -1138,6 +1141,12 @@ const WsServerGetProcessDiagnosticsRpc = Rpc.make(WS_METHODS.serverGetProcessDia
 const WsServerGetClaudeToolsRpc = Rpc.make(WS_METHODS.serverGetClaudeTools, {
   payload: Schema.Struct({}),
   success: ServerClaudeToolsResult,
+  error: EnvironmentAuthorizationError,
+});
+
+const WsServerApplyClaudeSetupRpc = Rpc.make(WS_METHODS.serverApplyClaudeSetup, {
+  payload: ServerClaudeSetupInput,
+  success: ServerClaudeSetupResult,
   error: EnvironmentAuthorizationError,
 });
 
@@ -2565,6 +2574,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsServerGetProcessDiagnosticsRpc,
   WsServerGetClaudeToolsRpc,
   WsServerSetClaudeToolEnabledRpc,
+  WsServerApplyClaudeSetupRpc,
   WsServerGetHostResourcesRpc,
   WsServerGetProcessResourceHistoryRpc,
   WsServerGetResourceTelemetryHistoryRpc,

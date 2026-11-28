@@ -122,6 +122,7 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.serverGetProcessDiagnostics]: AuthDiagnosticsReadScope,
   [WS_METHODS.serverGetClaudeTools]: AuthDiagnosticsReadScope,
   [WS_METHODS.serverSetClaudeToolEnabled]: AuthEnvironmentMaintainScope,
+  [WS_METHODS.serverApplyClaudeSetup]: AuthEnvironmentMaintainScope,
   // Thread load balancing reads host load, so it needs thread scope rather than diagnostics scope.
   [WS_METHODS.serverGetHostResources]: AuthOrchestrationReadScope,
   [WS_METHODS.serverGetProcessResourceHistory]: AuthDiagnosticsReadScope,

@@ -259,7 +259,12 @@ import { requiredScopeForDeviceList, rpcAuthorizationError } from "./auth/RpcAut
 import * as RpcAuthorization from "./auth/RpcAuthorization.ts";
 import { RpcInstrumentation, rpcInstrumentationLayer } from "./observability/RpcInstrumentation.ts";
 import * as ProcessDiagnostics from "./diagnostics/ProcessDiagnostics.ts";
-import { listClaudeTools, setClaudeToolEnabled } from "./claudeTools/ClaudeTools.ts";
+import {
+  applyClaudeSetup,
+  listClaudeTools,
+  restoreClaudeSetup,
+  setClaudeToolEnabled,
+} from "./claudeTools/ClaudeTools.ts";
 import * as ProcessResourceMonitor from "./diagnostics/ProcessResourceMonitor.ts";
 import * as ResourceTelemetry from "./resourceTelemetry/ResourceTelemetry.ts";
 import * as HostResources from "./resourceTelemetry/HostResources.ts";
@@ -2876,6 +2881,10 @@ export const layerWsRpc = (
           Effect.sync(() => ({ tools: listClaudeTools() })),
         [WS_METHODS.serverSetClaudeToolEnabled]: (input) =>
           Effect.sync(() => ({ tools: setClaudeToolEnabled(input.id, input.enabled) })),
+        [WS_METHODS.serverApplyClaudeSetup]: (input) =>
+          Effect.promise(() =>
+            input.action === "apply" ? applyClaudeSetup() : Promise.resolve(restoreClaudeSetup()),
+          ),
         [WS_METHODS.serverGetHostResources]: (_input) => hostResources.read,
         [WS_METHODS.serverGetProcessResourceHistory]: (input) =>
           processResourceMonitor.readHistory(input),

@@ -1,9 +1,10 @@
 // @effect-diagnostics nodeBuiltinImport:off
+import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
-import type { ServerClaudeTool } from "@t3tools/contracts";
+import type { ServerClaudeSetupResult, ServerClaudeTool } from "@t3tools/contracts";
 
 /**
  * Lists and toggles Claude Code extras from `~/.claude`. Disabling moves an entry to our own stash, never deletes it.
@@ -12,7 +13,14 @@ import type { ServerClaudeTool } from "@t3tools/contracts";
 
 type Json = Record<string, unknown>;
 
+/** What "Apply our setup" changed, so "Restore my setup" can put exactly that back. */
+interface SetupRecord {
+  disabledPlugins: string[];
+  stashedMcp: string[];
+}
+
 interface Stash {
+  setup?: SetupRecord | undefined;
   mcp: Record<string, unknown>;
   hooks: Partial<Record<string, Array<{ event: string; group: unknown }>>>;
 }
@@ -68,6 +76,7 @@ function writeJson(file: string, value: Json): void {
 function readStash(file: string, read: (file: string) => Json = readJson): Stash {
   const raw = read(file);
   return {
+    setup: isRecord(raw.setup) ? (raw.setup as unknown as SetupRecord) : undefined,
     mcp: isRecord(raw.mcp) ? raw.mcp : {},
     hooks: isRecord(raw.hooks) ? (raw.hooks as Stash["hooks"]) : {},
   };
@@ -283,4 +292,148 @@ function setRtkHookEnabled(p: ReturnType<typeof paths>, enabled: boolean): void 
   writeJson(p.settings, { ...settings, hooks });
   delete stash.hooks[RTK_ID];
   writeJson(p.stash, stash as unknown as Json);
+}
+
+// Fork policy: new installs can switch to our tool set in one click. Nothing is deleted: other
+// plugins are switched off and other MCP servers are stashed, both reversible with restoreClaudeSetup.
+
+const RECOMMENDED_PLUGINS = [
+  { id: "ponytail@ponytail", marketplace: { name: "ponytail", repo: "DietrichGebert/ponytail" } },
+  {
+    id: "frontend-design@claude-plugins-official",
+    marketplace: { name: "claude-plugins-official", repo: "anthropics/claude-plugins-official" },
+  },
+] as const;
+
+const npx = (...args: string[]) =>
+  NodePath.sep === "\\"
+    ? { type: "stdio", command: "cmd", args: ["/c", "npx", "-y", ...args], env: {} }
+    : { type: "stdio", command: "npx", args: ["-y", ...args], env: {} };
+
+// Pinned versions: a later upstream release must not reach every machine unreviewed.
+const RECOMMENDED_MCP: Record<string, { on: boolean; config: unknown }> = {
+  context7: { on: true, config: npx("@upstash/context7-mcp@4.9.0") },
+  playwright: {
+    on: true,
+    config: npx("@playwright/mcp@0.0.86", "--isolated", "--browser", "chromium", "--headless"),
+  },
+  // Installed but off: it is a 180 MB reverse-engineering toolkit most people never need.
+  rea: { on: false, config: npx("rea-agents@6.10.1", "mcp") },
+};
+
+function runClaude(args: string[]): Promise<string | undefined> {
+  return new Promise((resolve) => {
+    NodeChildProcess.execFile("claude", args, { windowsHide: true, timeout: 180_000 }, (error) =>
+      resolve(error ? error.message.split("\n")[0] : undefined),
+    );
+  });
+}
+
+export async function applyClaudeSetup(
+  home: string = NodeOS.homedir(),
+  installPlugins = true,
+): Promise<ServerClaudeSetupResult> {
+  const p = paths(home);
+  const notes: string[] = [];
+  const wanted = new Set<string>(RECOMMENDED_PLUGINS.map((plugin) => plugin.id));
+
+  // The CLI installs the plugin files; if it is missing we still record the intent below.
+  for (const plugin of installPlugins ? RECOMMENDED_PLUGINS : []) {
+    const added = await runClaude(["plugin", "marketplace", "add", plugin.marketplace.repo]);
+    const failed = added ?? (await runClaude(["plugin", "install", plugin.id]));
+    notes.push(
+      failed === undefined
+        ? `Installed ${plugin.id}.`
+        : `Could not install ${plugin.id} now (${failed}). It is enabled and Claude Code will fetch it on next start.`,
+    );
+  }
+
+  const stash = readStash(p.stash);
+  const record: SetupRecord = stash.setup ?? { disabledPlugins: [], stashedMcp: [] };
+
+  const settings = readJson(p.settings);
+  const plugins: Record<string, unknown> = isRecord(settings.enabledPlugins)
+    ? { ...settings.enabledPlugins }
+    : {};
+  const marketplaces: Record<string, unknown> = isRecord(settings.extraKnownMarketplaces)
+    ? { ...settings.extraKnownMarketplaces }
+    : {};
+  for (const [id, value] of Object.entries(plugins)) {
+    if (!wanted.has(id) && value === true) {
+      plugins[id] = false;
+      if (!record.disabledPlugins.includes(id)) record.disabledPlugins.push(id);
+    }
+  }
+  for (const plugin of RECOMMENDED_PLUGINS) {
+    plugins[plugin.id] = true;
+    if (!hasOwn(marketplaces, plugin.marketplace.name)) {
+      marketplaces[plugin.marketplace.name] = {
+        source: { source: "github", repo: plugin.marketplace.repo },
+      };
+    }
+  }
+
+  const config = readJson(p.claudeJson);
+  const live: Record<string, unknown> = isRecord(config.mcpServers) ? { ...config.mcpServers } : {};
+  for (const [name, value] of Object.entries(live)) {
+    if (name in RECOMMENDED_MCP) continue;
+    stash.mcp[name] = value;
+    delete live[name];
+    if (!record.stashedMcp.includes(name)) record.stashedMcp.push(name);
+  }
+  for (const [name, { on, config: serverConfig }] of Object.entries(RECOMMENDED_MCP)) {
+    if (hasOwn(live, name) || hasOwn(stash.mcp, name)) continue;
+    if (on) live[name] = serverConfig;
+    else stash.mcp[name] = serverConfig;
+  }
+
+  // Stash and record first, so nothing is ever removed before a copy exists.
+  stash.setup = record;
+  writeJson(p.stash, stash as unknown as Json);
+  writeJson(p.claudeJson, { ...config, mcpServers: live });
+  writeJson(p.settings, {
+    ...settings,
+    enabledPlugins: plugins,
+    extraKnownMarketplaces: marketplaces,
+  });
+
+  notes.push(
+    `Switched off ${record.disabledPlugins.length} other plugin(s) and ${record.stashedMcp.length} other MCP server(s). "Restore my setup" turns them back on.`,
+    "Applies to new Claude Code sessions.",
+  );
+  return { tools: listClaudeTools(home), notes };
+}
+
+export function restoreClaudeSetup(home: string = NodeOS.homedir()): ServerClaudeSetupResult {
+  const p = paths(home);
+  const stash = readStash(p.stash);
+  const record = stash.setup;
+  if (record === undefined) {
+    return { tools: listClaudeTools(home), notes: ["Nothing to restore."] };
+  }
+
+  const settings = readJson(p.settings);
+  const plugins: Record<string, unknown> = isRecord(settings.enabledPlugins)
+    ? { ...settings.enabledPlugins }
+    : {};
+  for (const id of record.disabledPlugins) if (hasOwn(plugins, id)) plugins[id] = true;
+
+  const config = readJson(p.claudeJson);
+  const live: Record<string, unknown> = isRecord(config.mcpServers) ? { ...config.mcpServers } : {};
+  for (const name of record.stashedMcp) {
+    if (hasOwn(stash.mcp, name) && !hasOwn(live, name)) live[name] = stash.mcp[name];
+    delete stash.mcp[name];
+  }
+
+  // Live files first, record last: a crash in between leaves the setup restorable, never half-lost.
+  writeJson(p.claudeJson, { ...config, mcpServers: live });
+  writeJson(p.settings, { ...settings, enabledPlugins: plugins });
+  delete stash.setup;
+  writeJson(p.stash, stash as unknown as Json);
+  return {
+    tools: listClaudeTools(home),
+    notes: [
+      "Your earlier plugins and MCP servers are back on. Applies to new Claude Code sessions.",
+    ],
+  };
 }

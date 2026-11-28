@@ -1958,6 +1958,10 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:server:set-claude-tool-enabled",
       tag: WS_METHODS.serverSetClaudeToolEnabled,
     }),
+    applyClaudeSetup: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:apply-claude-setup",
+      tag: WS_METHODS.serverApplyClaudeSetup,
+    }),
     signalProcess: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:signal-process",
       tag: WS_METHODS.serverSignalProcess,
