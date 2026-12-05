@@ -124,6 +124,52 @@ describe("adaptive routing", () => {
     ).toMatchObject({ selection: { model: "work", options: [{ id: "effort", value: "high" }] } });
   });
 
+  it("de-escalates clear task boundaries and isolated small edits", () => {
+    const hard = { tier: "worker", effort: "high" } as const;
+    expect(classifyAdaptiveTask("Fix the typo in the heading", 0, hard)).toMatchObject({
+      tier: "worker",
+      effort: "low",
+    });
+    expect(classifyAdaptiveTask("New task: add a save button", 2, hard)).toMatchObject({
+      tier: "worker",
+      effort: "medium",
+      failureCount: 0,
+    });
+    expect(
+      classifyAdaptiveTask("Unrelated question: where is the config file?", 2, hard),
+    ).toMatchObject({
+      tier: "economy",
+      effort: "low",
+      failureCount: 0,
+    });
+    for (const text of ["its working perfect", "it works now!", "Thanks, tests now pass."]) {
+      expect(classifyAdaptiveTask(text, 2, hard), text).toMatchObject({
+        tier: "economy",
+        effort: "low",
+        failureCount: 0,
+      });
+    }
+    for (const text of [
+      "It works, but it still fails on exit",
+      "Tests pass, but debug the intermittent deadlock",
+      "It works, but continue the migration",
+      "Fix the typo and refactor the parser",
+      "Fix the typo in the authorization logic",
+      "Rename the database column",
+      "Make a one-line fix to the buffer overflow",
+      "Continue with that small fix",
+      "Run the tests and verify the fix",
+      "ok do it",
+    ]) {
+      expect(classifyAdaptiveTask(text, 0, hard), text).toMatchObject(hard);
+    }
+    expect(classifyAdaptiveTask("Fix the typo in the heading", 2, hard)).toMatchObject({
+      tier: "expert",
+      effort: "high",
+      failureCount: 2,
+    });
+  });
+
   it("uses the nearest tier with a model when the provider has no cheap one, never past the cap", () => {
     const noCheap: AdaptiveProviderCapabilities = {
       ...capabilities,

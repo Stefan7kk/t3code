@@ -15,8 +15,8 @@ const effortOptionId = "variant";
 // Go is the metered subscription pool Auto is built around; other providers are left to manual choice.
 const goProviderId = "opencode-go";
 
-const economyModel = /(?:^|[-.])(?:haiku|flash|mini|nano|lite|small|air|free)(?:$|[-.])/i;
-const expertModel = /(?:^|[-.])(?:pro|max|ultra|opus|thinking)(?:$|[-.])/i;
+const economyModel = /(?:^|[-.])(?:luna|haiku|flash|mini|nano|lite|small|air|free)(?:$|[-.])/i;
+const expertModel = /(?:^|[-.])(?:astra|pro|max|ultra|opus|thinking)(?:$|[-.])/i;
 
 export function openCodeAdaptiveTier(slug: string): AdaptiveModelTier {
   const id = slug.slice(slug.indexOf("/") + 1);

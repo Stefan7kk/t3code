@@ -22,8 +22,8 @@ const effortOptionPattern = /^(?:reasoning[_-]?)?effort$|^reasoning$/i;
 // Cursor's own Auto (catalog slug `default`, T3 `auto`) picks its own model; never a candidate.
 const excludedSlugs: ReadonlySet<string> = new Set(["default", "auto", ADAPTIVE_SELECTION]);
 
-const economyVariant = /(?:^|[-.])(?:haiku|flash|mini|nano|lite|small|spark)(?:$|[-.])/i;
-const expertVariant = /(?:^|[-.])(?:opus|max|ultra)(?:$|[-.])/i;
+const economyVariant = /(?:^|[-.])(?:luna|haiku|flash|mini|nano|lite|small|spark)(?:$|[-.])/i;
+const expertVariant = /(?:^|[-.])(?:astra|opus|max|ultra)(?:$|[-.])/i;
 
 /** Version-agnostic: Cursor slugs encode a family keyword, never a tier. */
 export function cursorAdaptiveTier(slug: string): AdaptiveModelTier {

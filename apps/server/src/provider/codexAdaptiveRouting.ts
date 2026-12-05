@@ -14,8 +14,8 @@ import type { AdaptiveProviderCapabilities } from "../orchestration-v2/adaptiveR
  */
 const effortOptionId = "reasoningEffort";
 
-const economyVariant = /(?:^|[-.])(?:mini|nano|spark|flash|lite|small|air)(?:$|[-.])/i;
-const expertVariant = /(?:^|[-.])(?:max|ultra|opus|thinking)(?:$|[-.])/i;
+const economyVariant = /(?:^|[-.])(?:luna|mini|nano|spark|flash|lite|small|air)(?:$|[-.])/i;
+const expertVariant = /(?:^|[-.])(?:astra|max|ultra|opus|thinking)(?:$|[-.])/i;
 
 export function codexAdaptiveTier(slug: string): AdaptiveModelTier {
   const family = codexModelFamily(slug);

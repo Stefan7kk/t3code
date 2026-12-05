@@ -43,7 +43,7 @@ const model = (
 
 const runtimeModels = [
   model("gpt-5.6-codex-mini", ["low", "medium"]),
-  model("gpt-6-astra", ["low", "medium", "high"], true),
+  model("gpt-6-sol", ["low", "medium", "high"], true),
   model("gpt-5.6-codex-max", ["low", "medium", "high", "max"]),
 ];
 
@@ -53,14 +53,45 @@ describe("Codex Auto capabilities", () => {
     expect(codexAdaptiveTier("openai.gpt-9-codex-spark")).toBe("economy");
     expect(codexAdaptiveTier("gpt-5.6-codex-max")).toBe("expert");
     expect(codexAdaptiveTier("gpt-9-codex-ultra")).toBe("expert");
-    expect(codexAdaptiveTier("gpt-6-astra")).toBe("worker");
+    expect(codexAdaptiveTier("gpt-6-astra")).toBe("expert");
+    expect(codexAdaptiveTier("openai.gpt-9-luna")).toBe("economy");
     expect(codexAdaptiveTier("gpt-5.6-sol")).toBe("worker");
+  });
+
+  it("routes the current catalog across all tiers even when Astra is the default", () => {
+    const capabilities = codexAdaptiveCapabilities(instanceId, [
+      model("gpt-6.2-sol", ["low", "medium", "high"]),
+      model("gpt-6.2-astra", ["low", "medium", "high"]),
+      model("gpt-6-astra", ["low", "medium", "high"], true),
+      model("gpt-6-luna", ["low", "medium", "high"]),
+    ]);
+    for (const [text, failureCount, expectedModel, effort] of [
+      ["Hello", 0, "gpt-6-luna", "low"],
+      ["Implement a save button", 0, "gpt-6.2-sol", "medium"],
+      ["try again", 2, "gpt-6-astra", "high"],
+    ] as const) {
+      expect(
+        resolveAdaptiveTurn({
+          selection: {
+            instanceId,
+            model: ADAPTIVE_SELECTION,
+            options: [{ id: "reasoningEffort", value: ADAPTIVE_SELECTION }],
+          },
+          capabilities,
+          text,
+          history: { failureCount, tokens: 0 },
+          nowMs: 0,
+        }),
+      ).toMatchObject({
+        selection: { model: expectedModel, options: [{ id: "reasoningEffort", value: effort }] },
+      });
+    }
   });
 
   it("discovers runtime models and reasoning levels, default model first within the list", () => {
     const capabilities = codexAdaptiveCapabilities(instanceId, runtimeModels);
     expect(capabilities.effortOptionId).toBe("reasoningEffort");
-    expect(capabilities.models[0]).toMatchObject({ id: "gpt-6-astra", tier: "worker" });
+    expect(capabilities.models[0]).toMatchObject({ id: "gpt-6-sol", tier: "worker" });
     expect(capabilities.models).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
@@ -77,20 +108,20 @@ describe("Codex Auto capabilities", () => {
     const capabilities = codexAdaptiveCapabilities(instanceId, [
       { slug: "my-custom", name: "Custom", isCustom: true, capabilities: null },
       { slug: "gpt-no-effort", name: "No effort", isCustom: false, capabilities: null },
-      model("gpt-6-astra", ["low", "medium", "high"], true),
+      model("gpt-6-sol", ["low", "medium", "high"], true),
     ]);
-    expect(capabilities.models.map((entry) => entry.id)).toEqual(["gpt-6-astra", "gpt-no-effort"]);
+    expect(capabilities.models.map((entry) => entry.id)).toEqual(["gpt-6-sol", "gpt-no-effort"]);
     expect(capabilities.models.find((entry) => entry.id === "gpt-no-effort")?.efforts).toEqual([]);
   });
 
   it("offers Auto effort and an Auto model without changing existing defaults", () => {
     const models = withCodexAdaptiveChoices(runtimeModels);
-    expect(models[1]).toMatchObject({ slug: "gpt-6-astra", isDefault: true });
-    const astraOptions = models[1]?.capabilities?.optionDescriptors?.[0];
-    expect(astraOptions?.type === "select" && astraOptions.options[0]).toMatchObject({
+    expect(models[1]).toMatchObject({ slug: "gpt-6-sol", isDefault: true });
+    const solOptions = models[1]?.capabilities?.optionDescriptors?.[0];
+    expect(solOptions?.type === "select" && solOptions.options[0]).toMatchObject({
       id: ADAPTIVE_SELECTION,
     });
-    expect(astraOptions?.type === "select" && astraOptions.options).toEqual(
+    expect(solOptions?.type === "select" && solOptions.options).toEqual(
       expect.arrayContaining([expect.objectContaining({ id: "medium", isDefault: true })]),
     );
     const auto = models.at(-1);
@@ -130,7 +161,7 @@ describe("Codex Auto capabilities", () => {
       },
     });
     expect(resolve("Implement a save button")).toMatchObject({
-      selection: { model: "gpt-6-astra", options: [{ id: "reasoningEffort", value: "medium" }] },
+      selection: { model: "gpt-6-sol", options: [{ id: "reasoningEffort", value: "medium" }] },
     });
     expect(resolve("try again", 2)).toMatchObject({
       selection: {
@@ -172,10 +203,10 @@ describe("Codex Auto capabilities", () => {
         runtimePolicy: { runtimeMode: "full-access", interactionMode: "default", cwd: null },
         modelSelection: decision.selection,
       });
-      expect(params.model).toBe("gpt-6-astra");
+      expect(params.model).toBe("gpt-6-sol");
       expect(params.effort).toBe("medium");
       expect(params.collaborationMode).toMatchObject({
-        settings: { model: "gpt-6-astra", reasoning_effort: "medium" },
+        settings: { model: "gpt-6-sol", reasoning_effort: "medium" },
       });
     }),
   );

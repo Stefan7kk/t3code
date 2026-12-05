@@ -145,10 +145,16 @@ export function classifyAdaptiveTask(
   previous?: AdaptivePreviousRoute,
   precheck?: AdaptivePrecheck,
 ) {
-  const full = text.trim();
+  const taskBoundary = /^(?:new|separate|unrelated) (?:task|request|question)\s*:\s*/i;
+  const newTask = taskBoundary.test(text.trim());
+  const full = text.trim().replace(taskBoundary, "");
+  const previousTask = newTask ? undefined : previous;
+  const failures = newTask ? 0 : priorFailures;
   const task = full.slice(0, 4_000);
   const resolved =
-    /^(?:thanks[,! ]+)?(?:fixed|resolved|solved|it works|tests (?:now )?pass)\b/i.test(task);
+    /^(?:thanks[,! ]+)?(?:fixed|resolved|solved|(?:it|that) works|(?:it is|it's|its) working|tests (?:now )?pass)(?:\s+(?:now|perfectly|perfect|fine|well))?[.!\s]*$/i.test(
+      full,
+    );
   const failed =
     /\b(?:still (?:fail\w*|broken|doesn.t work|wrong)|same (?:error|failure)|failed again|didn.t (?:fix|work)|(?:is|it.s|that.s|this is) (?:wrong|incorrect)|not working)\b/i.test(
       task,
@@ -172,6 +178,18 @@ export function classifyAdaptiveTask(
   let [tier, effort, reason] = resolved
     ? (["economy", "low", "Task resolved"] as const)
     : classifyByRules(task, failed, continuation);
+  // Only an isolated mechanical edit can end inherited effort without an explicit task boundary.
+  const smallChange =
+    reason === "Small implementation change" &&
+    /^(?:please\s+)?(?:(?:fix|correct)\s+(?:(?:the|a)\s+)?typo\b|(?:rename|format)\s+(?:(?:the|a)\s+)?(?:heading|label|title)\b)/i.test(
+      task,
+    ) &&
+    !continuation &&
+    !notification &&
+    !large &&
+    !/\b(?:and|then|also|but|except|unless|if|refactor|migrat\w*|implement|auth\w*|permission\w*|security|\w*crypt\w*|payment\w*|test\w*|verif\w*)\b|[\n;!?]/i.test(
+      full,
+    );
   // The rules decide every clear case; only a fresh request they cannot place is worth one
   // economy-model call, and never when the running task already holds a high route.
   const unclear =
@@ -179,7 +197,7 @@ export function classifyAdaptiveTask(
     !notification &&
     !continuation &&
     !large &&
-    (previous === undefined || rank(previous) < rank({ tier: "worker", effort: "high" }));
+    (previousTask === undefined || rank(previousTask) < rank(WORKER_HIGH));
   if (unclear && precheck !== undefined) {
     // The expert model stays a rule decision (architecture, security, a failure streak).
     [tier, effort, reason] = [
@@ -191,8 +209,9 @@ export function classifyAdaptiveTask(
   // Only a fresh standalone request is judged alone: short follow-ups, harness notices and
   // anything the rules have no opinion on stay on the running task's route.
   const followUp =
-    previous !== undefined &&
+    previousTask !== undefined &&
     !resolved &&
+    !(smallChange && failures === 0) &&
     (notification ||
       continuation ||
       task.split(/\s+/).length <= 12 ||
@@ -203,9 +222,9 @@ export function classifyAdaptiveTask(
   const failureCount = resolved
     ? 0
     : failed
-      ? priorFailures + 1
-      : continuation || notification || tier === "economy"
-        ? priorFailures
+      ? failures + 1
+      : continuation || notification || tier === "economy" || smallChange
+        ? failures
         : 0;
   const top = failureCount >= 4;
   if (failureCount >= 2) {
@@ -214,7 +233,7 @@ export function classifyAdaptiveTask(
     if (followUp) {
       // A follow-up inherits at most worker/high; the expert model is kept only while real
       // failures hold the escalation (failureCount >= 2 above).
-      const running = rank(previous) > rank(WORKER_HIGH) ? WORKER_HIGH : previous;
+      const running = rank(previousTask) > rank(WORKER_HIGH) ? WORKER_HIGH : previousTask;
       if (rank(running) > rank({ tier, effort })) {
         [tier, effort, reason] = [running.tier, running.effort, "Follow-up on the running task"];
       }

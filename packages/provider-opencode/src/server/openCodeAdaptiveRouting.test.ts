@@ -42,6 +42,7 @@ const runtimeModels = [
   model("opencode-go/beam-free", ["low", "medium"]),
   model("opencode-go/claude-haiku-5-5", ["low", "medium", "high"]),
   model("opencode-go/gpt-6-luna", ["low", "medium", "high"]),
+  model("opencode-go/gpt-6-sol", ["low", "medium", "high"]),
   model("opencode-go/glm-5.3", []),
   model("opencode-go/deepseek-v4-pro", ["low", "medium", "high", "max"]),
   model("openrouter/some-pro", ["high"]),
@@ -60,10 +61,12 @@ describe("OpenCode Auto capabilities", () => {
     expect(openCodeAdaptiveTier("anthropic/gemini-9-flash")).toBe("economy");
     expect(openCodeAdaptiveTier("opencode-go/deepseek-v9-pro")).toBe("expert");
     expect(openCodeAdaptiveTier("opencode-go/claude-opus-9")).toBe("expert");
-    expect(openCodeAdaptiveTier("opencode-go/gpt-6-luna")).toBe("worker");
+    expect(openCodeAdaptiveTier("opencode-go/gpt-6-luna")).toBe("economy");
+    expect(openCodeAdaptiveTier("opencode-go/gpt-9-astra")).toBe("expert");
+    expect(openCodeAdaptiveTier("opencode-go/gpt-9-sol")).toBe("worker");
     expect(openCodeAdaptiveTier("opencode-go/glm-5.3")).toBe("worker");
     // A provider named like a tier keyword must not change the model's tier.
-    expect(openCodeAdaptiveTier("pro-host/gpt-6-luna")).toBe("worker");
+    expect(openCodeAdaptiveTier("pro-host/gpt-6-luna")).toBe("economy");
   });
 
   it("discovers variants per model and keeps routing inside the Go pool when present", () => {
@@ -109,7 +112,9 @@ describe("OpenCode Auto capabilities", () => {
     expect(lunaVariant?.type === "select" && lunaVariant.options).toEqual(
       expect.arrayContaining([expect.objectContaining({ id: "medium", isDefault: true })]),
     );
-    expect(models.find((entry) => entry.slug === "opencode-go/glm-5.3")).toBe(runtimeModels[3]);
+    expect(models.find((entry) => entry.slug === "opencode-go/glm-5.3")).toBe(
+      runtimeModels.find((entry) => entry.slug === "opencode-go/glm-5.3"),
+    );
     expect(models.at(-1)).toMatchObject({
       slug: ADAPTIVE_SELECTION,
       supportsTextGeneration: false,
@@ -139,7 +144,7 @@ describe("OpenCode Auto capabilities", () => {
       },
     });
     expect(resolve("Implement a save button")).toMatchObject({
-      selection: { model: "opencode-go/gpt-6-luna", options: [{ id: "variant", value: "medium" }] },
+      selection: { model: "opencode-go/gpt-6-sol", options: [{ id: "variant", value: "medium" }] },
     });
     expect(resolve("try again", undefined, 2)).toMatchObject({
       selection: {
@@ -148,7 +153,7 @@ describe("OpenCode Auto capabilities", () => {
       },
     });
     expect(resolve("try again", "worker", 2)).toMatchObject({
-      selection: { model: "opencode-go/gpt-6-luna" },
+      selection: { model: "opencode-go/gpt-6-sol" },
       route: { tier: "worker", reason: expect.stringContaining("capped at worker") },
     });
   });

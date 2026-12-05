@@ -72,6 +72,9 @@ describe("Cursor Auto capabilities", () => {
     expect(cursorAdaptiveTier("gemini-9-flash")).toBe("economy");
     expect(cursorAdaptiveTier("claude-opus-9")).toBe("expert");
     expect(cursorAdaptiveTier("gpt-9-max")).toBe("expert");
+    expect(cursorAdaptiveTier("gpt-9-astra")).toBe("expert");
+    expect(cursorAdaptiveTier("gpt-9-luna")).toBe("economy");
+    expect(cursorAdaptiveTier("gpt-9-sol")).toBe("worker");
     expect(cursorAdaptiveTier("grok-4.7")).toBe("worker");
     expect(cursorAdaptiveTier("composer-2.5")).toBe("worker");
   });
