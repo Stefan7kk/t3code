@@ -16,6 +16,7 @@ export const AdaptiveRoute = Schema.Struct({
   effortOptionId: Schema.optional(TrimmedNonEmptyString),
   effectiveEffort: Schema.optional(TrimmedNonEmptyString),
   failureCount: Schema.optional(Schema.Int),
+  sideRequest: Schema.optional(Schema.Boolean),
 });
 export type AdaptiveRoute = typeof AdaptiveRoute.Type;
 

@@ -77,14 +77,20 @@ function classifyByRules(
   task: string,
   failed: boolean,
   continuation: boolean,
+  performance: boolean,
 ): readonly [AdaptiveModelTier, Effort, string] {
   if (
     /\b(?:architect(?:ure|ural)?|threat model|security[- ]critical|authorization design|data migration strategy)\b/i.test(
       task,
     )
   ) {
-    // The expert model is reached only by escalation after real failures (failureCount >= 2).
-    return ["worker", "high", "Architecture or security-critical decision"];
+    const decision =
+      !/^(?:please\s+)?(?:what is|what's|where|list|show|find|define|summarize)\b/i.test(task);
+    return [
+      performance && decision ? "expert" : "worker",
+      "high",
+      "Architecture or security-critical decision",
+    ];
   }
   // Building starts on the worker model at high effort; failures escalate it (cost: Auto <= all-Sonnet).
   if (
@@ -102,7 +108,12 @@ function classifyByRules(
       task,
     )
   ) {
-    return ["worker", "high", "Debugging or a reported failure"];
+    const complex = /\b(?:race condition|deadlock|intermittent|complex failure)\b/i.test(task);
+    return [
+      performance && complex ? "expert" : "worker",
+      "high",
+      "Debugging or a reported failure",
+    ];
   }
   if (
     /\b(?:design|algorithm|data structure|trade-?offs?|optimi[sz]e|concurren\w*|scalab\w*|performance)\b/i.test(
@@ -144,6 +155,7 @@ export function classifyAdaptiveTask(
   priorFailures: number,
   previous?: AdaptivePreviousRoute,
   precheck?: AdaptivePrecheck,
+  performance = false,
 ) {
   const taskBoundary = /^(?:new|separate|unrelated) (?:task|request|question)\s*:\s*/i;
   const newTask = taskBoundary.test(text.trim());
@@ -159,9 +171,14 @@ export function classifyAdaptiveTask(
     /\b(?:still (?:fail\w*|broken|doesn.t work|wrong)|same (?:error|failure)|failed again|didn.t (?:fix|work)|(?:is|it.s|that.s|this is) (?:wrong|incorrect)|not working)\b/i.test(
       task,
     );
-  const continuation = /^(?:continue|keep going|try again|retry|same\b|still\b|that\b|it\b)/i.test(
-    task,
-  );
+  const goAhead =
+    /^(?:ok(?:ay)?|yes|sure)[.!\s]*$/i.test(task) ||
+    /^(?:(?:ok(?:ay)?|yes|sure|please)[,!\s]+)*(?:do (?:it|that)|go ahead|proceed|continue|keep going|try again|retry|finish it|ship it)\b/i.test(
+      task,
+    );
+  const continuation =
+    (goAhead && (previousTask !== undefined || failures > 0)) ||
+    /^(?:same|still|that|it)\b/i.test(task);
   // Harness-written turns (background results, resume notes) continue the running task.
   const notification =
     /^(?:Background (?:command|task)\b|Continue where you left off\b|Note: the T3 server restarted|Delegated task\b|\[User attached\b)/.test(
@@ -177,7 +194,19 @@ export function classifyAdaptiveTask(
         .split("\n").length ?? 0) >= 30);
   let [tier, effort, reason] = resolved
     ? (["economy", "low", "Task resolved"] as const)
-    : classifyByRules(task, failed, continuation);
+    : classifyByRules(task, failed, continuation, performance);
+  // A single-purpose lookup or recap should not replace the running task.
+  const quickRequest =
+    !failed &&
+    !large &&
+    !notification &&
+    !continuation &&
+    task.split(/\s+/).length <= 16 &&
+    /^(?:please\s+)?(?:(?:give|send|show|tell|name)(?: me)? (?:again )?(?:the |both |all )?(?:links?|urls?|results|plugins|commands)(?: again| first)?|what(?:'s| is|s) next|what do i do now|is it done|any updates?|what(?:'s| is) the status|(?:make it|say it) shorter(?: and in \w+)?|(?:where is|find|locate) (?:the )?[\w./-]+\.(?:md|json|tsx?|jsx?|py|rs|go|cs|toml|ya?ml))[\s.!?]*$/i.test(
+      full,
+    );
+  const sideRequest = quickRequest && previousTask !== undefined && failures === 0;
+  if (quickRequest) [tier, effort, reason] = ["economy", "low", "Quick lookup or recap"];
   // Only an isolated mechanical edit can end inherited effort without an explicit task boundary.
   const smallChange =
     reason === "Small implementation change" &&
@@ -211,6 +240,7 @@ export function classifyAdaptiveTask(
   const followUp =
     previousTask !== undefined &&
     !resolved &&
+    !sideRequest &&
     !(smallChange && failures === 0) &&
     (notification ||
       continuation ||
@@ -231,9 +261,13 @@ export function classifyAdaptiveTask(
     [tier, effort, reason] = ["expert", "high", top ? TOP_REASON : ESCALATED_REASON];
   } else {
     if (followUp) {
-      // A follow-up inherits at most worker/high; the expert model is kept only while real
-      // failures hold the escalation (failureCount >= 2 above).
-      const running = rank(previousTask) > rank(WORKER_HIGH) ? WORKER_HIGH : previousTask;
+      // Performance keeps Expert for explicit continuations of hard work.
+      const running =
+        performance && (goAhead || notification) && previousTask.tier === "expert"
+          ? ({ tier: "expert", effort: "high" } as const)
+          : rank(previousTask) > rank(WORKER_HIGH)
+            ? WORKER_HIGH
+            : previousTask;
       if (rank(running) > rank({ tier, effort })) {
         [tier, effort, reason] = [running.tier, running.effort, "Follow-up on the running task"];
       }
@@ -246,7 +280,7 @@ export function classifyAdaptiveTask(
       [tier, effort, reason] = ["worker", "medium", "Problem report"];
     }
   }
-  return { tier, effort, reason, failureCount, unclear, top };
+  return { tier, effort, reason, failureCount, unclear, top, sideRequest };
 }
 
 function previousAdaptiveRoute(
@@ -304,6 +338,8 @@ export function resolveAdaptiveTurn(input: {
     input.history?.failureCount ?? 0,
     previousAdaptiveRoute(input.history, capabilities),
     input.precheck,
+    selection.model === ADAPTIVE_SELECTION &&
+      selection.options?.some(({ id, value }) => id === "autoPerformance" && value === true),
   );
   const modelAuto = selection.model === ADAPTIVE_SELECTION;
   // The tier cap is a spending ceiling: route to the best allowed tier rather than refusing.
@@ -427,7 +463,10 @@ export function resolveAdaptiveTurn(input: {
       ? requestedEffort
       : undefined;
   const modelEffortOptionId = model.effortOptionId ?? capabilities.effortOptionId;
-  const options = selection.options?.filter(({ id }) => !effortOptionIds.includes(id)) ?? [];
+  const options =
+    selection.options?.filter(
+      ({ id }) => id !== "autoPerformance" && !effortOptionIds.includes(id),
+    ) ?? [];
   if (effort !== undefined) options.push({ id: modelEffortOptionId, value: effort });
   return {
     selection: { ...selection, model: model.id, options },
@@ -446,6 +485,7 @@ export function resolveAdaptiveTurn(input: {
         ? {}
         : { requestedEffort: effort, effortOptionId: modelEffortOptionId }),
       failureCount: requested.failureCount,
+      ...(requested.sideRequest ? { sideRequest: true } : {}),
     },
   };
 }

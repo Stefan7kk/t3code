@@ -1,4 +1,8 @@
-import type { AdaptiveModelTier, ModelSelection } from "@t3tools/contracts";
+import {
+  ADAPTIVE_SELECTION,
+  type AdaptiveModelTier,
+  type ModelSelection,
+} from "@t3tools/contracts";
 import { usesAdaptiveSelection } from "./adaptiveRouting.ts";
 
 export type RoutingProfileName = "economy" | "balanced" | "performance" | "custom";
@@ -39,6 +43,9 @@ export function applyRoutingProfile(
   const limits = routingProfileLimits(config);
   const options = selection.options ?? [];
   const missing = [
+    ...(config.profile === "performance" && selection.model === ADAPTIVE_SELECTION
+      ? [{ id: "autoPerformance", value: true }]
+      : []),
     { id: "autoMaxTier", value: limits.maxTier },
     { id: "autoTokenBudget", value: limits.tokenBudget },
   ].filter(({ id }) => !options.some((option) => option.id === id));

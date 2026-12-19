@@ -4,6 +4,7 @@ import {
   type ModelSelection,
   type ServerProviderModel,
 } from "@t3tools/contracts";
+import { applyRoutingProfile } from "@t3tools/provider-core/server/adaptiveProfiles";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { resolveAdaptiveTurn } from "../orchestration-v2/adaptiveRouting.ts";
@@ -181,6 +182,41 @@ describe("Codex Auto capabilities", () => {
       route: { tier: "economy", reason: expect.stringContaining("capped at economy") },
     });
   });
+
+  it.effect("sends the Performance Expert and High in both Codex request fields", () =>
+    Effect.gen(function* () {
+      const text = "Debug an intermittent deadlock";
+      const selection = applyRoutingProfile(
+        {
+          instanceId,
+          model: ADAPTIVE_SELECTION,
+          options: [{ id: "reasoningEffort", value: ADAPTIVE_SELECTION }],
+        },
+        { profile: "performance", maxTier: "expert", tokenBudget: "unlimited" },
+      );
+      const decision = resolveAdaptiveTurn({
+        selection,
+        capabilities: codexAdaptiveCapabilities(instanceId, [
+          model("gpt-next-astra", ["medium", "high"]),
+          ...runtimeModels,
+        ]),
+        text,
+        nowMs: 0,
+      });
+      if ("error" in decision) throw new Error(decision.error);
+      const params = yield* buildCodexTurnStartParams({
+        nativeThreadId: "native-auto",
+        codexInput: [{ type: "text", text }],
+        runtimePolicy: { runtimeMode: "full-access", interactionMode: "default", cwd: null },
+        modelSelection: decision.selection,
+      });
+      expect(params).toMatchObject({
+        model: "gpt-next-astra",
+        effort: "high",
+        collaborationMode: { settings: { model: "gpt-next-astra", reasoning_effort: "high" } },
+      });
+    }),
+  );
 
   it.effect("sends the resolved Auto model and effort on the wire, not the Auto placeholder", () =>
     Effect.gen(function* () {

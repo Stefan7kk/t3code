@@ -1,4 +1,5 @@
 import { ADAPTIVE_SELECTION, ProviderInstanceId, type ModelSelection } from "@t3tools/contracts";
+import { applyRoutingProfile } from "@t3tools/provider-core/server/adaptiveProfiles";
 import { describe, expect, it } from "@effect/vitest";
 import {
   classifyAdaptiveTask,
@@ -84,7 +85,7 @@ describe("adaptive routing", () => {
   it("keeps follow-ups and harness notices on the running task's route", () => {
     const hard = { tier: "worker", effort: "high" } as const;
     for (const text of [
-      "any update?",
+      "any update? then deploy it",
       "?",
       "ten minutes over",
       "why is this so slow",
@@ -122,6 +123,87 @@ describe("adaptive routing", () => {
         nowMs: 0,
       }),
     ).toMatchObject({ selection: { model: "work", options: [{ id: "effort", value: "high" }] } });
+  });
+
+  it("steps aside for a bounded recap and preserves retries and compound work", () => {
+    const hard = { tier: "worker", effort: "high" } as const;
+    for (const text of [
+      "any update?",
+      "show me results first",
+      "give me both links again",
+      "where is README.md?",
+      "whats next",
+    ]) {
+      expect(classifyAdaptiveTask(text, 0, hard), text).toMatchObject({
+        tier: "economy",
+        effort: "low",
+        sideRequest: true,
+      });
+    }
+    for (const text of ["ok do it", "yes", "go ahead", "please try again", "any update?"]) {
+      expect(classifyAdaptiveTask(text, 2, hard), text).toMatchObject({
+        tier: "expert",
+        failureCount: 2,
+      });
+    }
+    for (const text of [
+      "show me results and fix it",
+      "what's next? implement it",
+      "what risk?",
+      "ok do it",
+    ]) {
+      expect(classifyAdaptiveTask(text, 0, hard), text).toMatchObject(hard);
+    }
+  });
+
+  it("starts difficult Performance work on Expert while respecting overrides and caps", () => {
+    const selection = applyRoutingProfile(auto, {
+      profile: "performance",
+      maxTier: "expert",
+      tokenBudget: "unlimited",
+    });
+    const base = { selection, capabilities, nowMs: 0, text: "Debug an intermittent deadlock" };
+    for (const text of [
+      base.text,
+      "Design the authentication architecture",
+      "Review the threat model",
+    ]) {
+      expect(resolveAdaptiveTurn({ ...base, text })).toMatchObject({
+        selection: {
+          model: "deep",
+          options: expect.not.arrayContaining([expect.objectContaining({ id: "autoPerformance" })]),
+        },
+        route: { requestedEffort: "high" },
+      });
+    }
+    expect(resolveAdaptiveTurn({ ...base, maxTier: "worker" })).toMatchObject({
+      selection: { model: "work" },
+    });
+    expect(resolveAdaptiveTurn({ ...base, text: "Fix a typo" })).toMatchObject({
+      selection: { model: "work" },
+    });
+    expect(resolveAdaptiveTurn({ ...base, text: "Find the readme" })).toMatchObject({
+      selection: { model: "quick" },
+    });
+    expect(
+      resolveAdaptiveTurn({ ...base, selection: { ...selection, model: "work" } }),
+    ).toMatchObject({ selection: { model: "work" } });
+    expect(
+      resolveAdaptiveTurn({
+        ...base,
+        text: "ok do it",
+        history: {
+          failureCount: 0,
+          tokens: 0,
+          previousRoute: {
+            tier: "expert",
+            requestedModel: "deep",
+            requestedEffort: "high",
+            reason: "Architecture",
+          },
+        },
+      }),
+    ).toMatchObject({ selection: { model: "deep" } });
   });
 
   it("de-escalates clear task boundaries and isolated small edits", () => {

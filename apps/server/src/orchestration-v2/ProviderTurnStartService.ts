@@ -2329,6 +2329,8 @@ export const layer: Layer.Layer<
               turn.providerThreadId === runningProviderThread.id &&
               turn.runAttemptId !== attempt.id &&
               turn.adaptiveRoute !== undefined &&
+              // A quick recap should not replace the task resumed by "go ahead".
+              !(turn.adaptiveRoute.sideRequest && !turn.adaptiveRoute.failureCount) &&
               // A failed turn's route may be the reason it failed; an interrupted one was fine.
               (turn.status === "completed" || turn.status === "interrupted"),
           )?.adaptiveRoute
